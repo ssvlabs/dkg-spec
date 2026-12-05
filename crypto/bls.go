@@ -2,12 +2,35 @@ package crypto
 
 import (
 	"fmt"
+	"sync"
+
 	"github.com/herumi/bls-eth-go-binary/bls"
 )
 
 func InitBLS() {
-	_ = bls.Init(bls.BLS12_381)
-	_ = bls.SetETHmode(bls.EthModeDraft07)
+	_ = initBLS()
+}
+
+func initBLS() error {
+	if err := bls.Init(bls.BLS12_381); err != nil {
+		return fmt.Errorf("BLS initialization failed: %w", err)
+	}
+	if err := bls.SetETHmode(bls.EthModeDraft07); err != nil {
+		return fmt.Errorf("BLS Ethereum mode failed: %w", err)
+	}
+	return nil
+}
+
+var (
+	ensureBLSOnce sync.Once
+	ensureBLSErr  error
+)
+
+// ensureBLS initializes the BLS library once and reports a failure, so that a check never passes
+// because the library was not initialized.
+func ensureBLS() error {
+	ensureBLSOnce.Do(func() { ensureBLSErr = initBLS() })
+	return ensureBLSErr
 }
 
 // RecoverValidatorPublicKey recovers a BLS master public key (validator pub key) from provided partial pub keys
