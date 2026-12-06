@@ -105,7 +105,7 @@ func SharePoPMessage(reg SharePoPRegistration, sharePubKey []byte, operatorID ui
 // is derived from share itself. Callers must take the validator key, the operator ID and the
 // encrypted share from their own validated ceremony output, never from a request.
 func SignSharePoP(share *bls.SecretKey, reg SharePoPRegistration, operatorID uint64, encryptedShare []byte) ([]byte, error) {
-	if err := ensureBLS(); err != nil {
+	if err := blsReady(); err != nil {
 		return nil, err
 	}
 	if share == nil || share.IsZero() {
@@ -238,7 +238,7 @@ func CheckBLSSignatureEncoding(b []byte) error {
 }
 
 func decodeBLSPublicKey(b []byte) (*bls.PublicKey, error) {
-	if err := ensureBLS(); err != nil {
+	if err := blsReady(); err != nil {
 		return nil, err
 	}
 	if len(b) != BLSPublicKeyLength {
@@ -262,7 +262,7 @@ func decodeBLSPublicKey(b []byte) (*bls.PublicKey, error) {
 }
 
 func decodeBLSSignature(b []byte) (*bls.Sign, error) {
-	if err := ensureBLS(); err != nil {
+	if err := blsReady(); err != nil {
 		return nil, err
 	}
 	if len(b) != BLSSignatureLength {
@@ -362,7 +362,7 @@ func sharePoPThreshold(n int) (int, bool) {
 // validator key from the share keys; every share proof. operatorIDs gives the operator of each
 // share, in payload order. The first failure is returned as a *SharePoPError.
 func VerifySharePoPSharesData(sharesData []byte, operatorIDs []uint64, reg SharePoPRegistration) error {
-	if err := ensureBLS(); err != nil {
+	if err := blsReady(); err != nil {
 		return err
 	}
 

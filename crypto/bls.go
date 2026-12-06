@@ -2,16 +2,28 @@ package crypto
 
 import (
 	"fmt"
-	"sync"
+	"sync/atomic"
 
 	"github.com/herumi/bls-eth-go-binary/bls"
 )
 
+// The BLS library is initialized once, during package initialization, which runs on one goroutine
+// before any caller can use this package. herumi's initialization is process-wide and not
+// thread-safe, so the share proof functions never initialize it again: they return the stored
+// initialization error instead, and fail closed.
+var (
+	blsInitCount atomic.Uint64
+	blsInitErr   = initBLS()
+)
+
+// InitBLS initializes the BLS library. It is kept for existing callers; this package already
+// initializes the library when it is loaded.
 func InitBLS() {
 	_ = initBLS()
 }
 
 func initBLS() error {
+	blsInitCount.Add(1)
 	if err := bls.Init(bls.BLS12_381); err != nil {
 		return fmt.Errorf("BLS initialization failed: %w", err)
 	}
@@ -21,16 +33,9 @@ func initBLS() error {
 	return nil
 }
 
-var (
-	ensureBLSOnce sync.Once
-	ensureBLSErr  error
-)
-
-// ensureBLS initializes the BLS library once and reports a failure, so that a check never passes
-// because the library was not initialized.
-func ensureBLS() error {
-	ensureBLSOnce.Do(func() { ensureBLSErr = initBLS() })
-	return ensureBLSErr
+// blsReady reports whether package initialization set up the BLS library. It never initializes it.
+func blsReady() error {
+	return blsInitErr
 }
 
 // RecoverValidatorPublicKey recovers a BLS master public key (validator pub key) from provided partial pub keys
