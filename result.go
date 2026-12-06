@@ -125,7 +125,8 @@ func ValidateResults(
 	contractAddress [20]byte,
 	results []*Result,
 ) (*bls.PublicKey, *phase0.DepositData, *bls.Sign, []byte, error) {
-	if _, err := ThresholdForCluster(operators); err != nil {
+	threshold, err := ThresholdForCluster(operators)
+	if err != nil {
 		return nil, nil, nil, nil, err
 	}
 	committee, err := orderedCommittee(operators)
@@ -147,7 +148,10 @@ func ValidateResults(
 		return nil, nil, nil, nil, err
 	}
 	if !bytes.Equal(validatorPK, pk) {
-		return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey")
+		if id, ok := inconsistentShareOperator(ordered, validatorPK, threshold); ok {
+			return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey: reconstruction step, operator %d: share public key is inconsistent with the other operators' shares", id)
+		}
+		return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey: reconstruction step: no single operator's share public key accounts for the difference")
 	}
 
 	ids := make([]uint64, 0, len(ordered))
@@ -336,10 +340,33 @@ func ValidateResult(
 		proof.EncryptedShare,
 		result.SharePoP[:],
 	); err != nil {
-		return fmt.Errorf("failed to verify share proof of possession: %w", err)
+		return fmt.Errorf("failed to verify share proof of possession of operator %d: %w", result.OperatorID, err)
 	}
 
 	return nil
+}
+
+// inconsistentShareOperator is called only after the key recovered from all share public keys of
+// results differs from validatorPK. It recovers the key from the shares of every operator but one,
+// for each operator in turn, and returns that operator's ID if exactly one such recovery gives
+// validatorPK. Each recovery uses len(results)-1 shares, which must be at least the threshold.
+func inconsistentShareOperator(results []*Result, validatorPK []byte, threshold uint64) (uint64, bool) {
+	if uint64(len(results)) < threshold+1 {
+		return 0, false
+	}
+	var found uint64
+	matches := 0
+	for i := range results {
+		others := make([]*Result, 0, len(results)-1)
+		others = append(others, results[:i]...)
+		others = append(others, results[i+1:]...)
+		pk, err := RecoverValidatorPKFromResults(others)
+		if err == nil && bytes.Equal(pk, validatorPK) {
+			found = results[i].OperatorID
+			matches++
+		}
+	}
+	return found, matches == 1
 }
 
 // RecoverValidatorPKFromResults returns validator PK recovered from results
