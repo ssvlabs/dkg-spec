@@ -336,7 +336,7 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestContractAddress,
 			res,
 		)
-		require.EqualError(t, err, "invalid recovered validator pubkey")
+		require.EqualError(t, err, "invalid recovered validator pubkey: reconstruction step, operator 4: share public key is inconsistent with the other operators' shares")
 	})
 
 	t.Run("too many results", func(t *testing.T) {
