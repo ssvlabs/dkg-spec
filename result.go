@@ -4,15 +4,20 @@ import (
 	"bytes"
 	"crypto/rsa"
 	"fmt"
+	"sort"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
 	"github.com/ethereum/go-ethereum/common"
-	eth_crypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/herumi/bls-eth-go-binary/bls"
 	"github.com/ssvlabs/dkg-spec/crypto"
 	"github.com/ssvlabs/eth2-key-manager/core"
 )
 
+// BuildResult builds an operator's result for a ceremony. share must be the share secret key that
+// the operator's own run of the ceremony produced, and validatorPK the validator public key of that
+// same run; the result signs for both. The share is encrypted once, to the operator's RSA key, and
+// the share proof of possession signs exactly those ciphertext bytes, so chainID and
+// contractAddress must be those of the request.
 func BuildResult(
 	operatorID uint64,
 	requestID [24]byte,
@@ -24,7 +29,18 @@ func BuildResult(
 	fork [4]byte,
 	nonce uint64,
 	amount phase0.Gwei,
+	chainID uint64,
+	contractAddress [20]byte,
 ) (*Result, error) {
+	if share == nil || share.IsZero() {
+		return nil, fmt.Errorf("share secret key is missing or zero")
+	}
+	if sk == nil {
+		return nil, fmt.Errorf("RSA private key is missing")
+	}
+	if err := crypto.CheckBLSPublicKeyEncoding(validatorPK); err != nil {
+		return nil, fmt.Errorf("validator public key: %w", err)
+	}
 	// sign deposit data
 	depositDataRoot, err := crypto.DepositDataRootForFork(
 		fork,
@@ -36,11 +52,15 @@ func BuildResult(
 		return nil, err
 	}
 	depositDataSig := share.SignByte(depositDataRoot[:])
-	// sign proof
+	// encrypt the share once; the proof and the share proof of possession use these bytes
 	encryptedShare, err := crypto.Encrypt(&sk.PublicKey, []byte(share.SerializeToHexStr()))
 	if err != nil {
 		return nil, err
 	}
+	if len(encryptedShare) != crypto.EncryptedShareLength {
+		return nil, fmt.Errorf("encrypted share length %d, want %d", len(encryptedShare), crypto.EncryptedShareLength)
+	}
+	// sign proof
 	newProof := &Proof{
 		ValidatorPubKey: validatorPK,
 		EncryptedShare:  encryptedShare,
@@ -55,6 +75,11 @@ func BuildResult(
 	if err != nil {
 		return nil, err
 	}
+	// sign the share proof of possession
+	sharePoP, err := crypto.SignSharePoP(share, sharePoPRegistration(chainID, contractAddress, owner, nonce, validatorPK), operatorID, encryptedShare)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Result{
 		OperatorID:                 operatorID,
@@ -65,10 +90,27 @@ func BuildResult(
 			Proof:     newProof,
 			Signature: proofSig,
 		},
+		SharePoP: [96]byte(sharePoP),
 	}, nil
 }
 
-// ValidateResults returns nil if results array is valid
+func sharePoPRegistration(chainID uint64, contractAddress, owner [20]byte, nonce uint64, validatorPK []byte) crypto.SharePoPRegistration {
+	return crypto.SharePoPRegistration{
+		ChainID:         chainID,
+		Contract:        contractAddress,
+		Owner:           owner,
+		Nonce:           nonce,
+		ValidatorPubKey: validatorPK,
+	}
+}
+
+// ValidateResults checks the results of a ceremony against the request. It requires exactly one
+// valid result from every operator of the committee, in any order, and checks each result's
+// partial signatures, ceremony proof and share proof of possession against the expected request
+// ID, validator key, owner, nonce, chain ID and contract. It returns the validator public key, the
+// deposit data, the registration signature (σ, over the owner and the nonce modulo 65536) and the
+// sharesData of the registration: σ ‖ share public keys ‖ encrypted shares ‖ share proofs, in
+// ascending operator ID order, which it has verified as a node does before accepting it.
 func ValidateResults(
 	operators []*Operator,
 	withdrawalCredentials []byte,
@@ -78,38 +120,48 @@ func ValidateResults(
 	nonce uint64,
 	amount phase0.Gwei,
 	requestID [24]byte,
+	chainID uint64,
+	contractAddress [20]byte,
 	results []*Result,
-) (*bls.PublicKey, *phase0.DepositData, *bls.Sign, error) {
-	t, err := ThresholdForCluster(operators)
-	if err != nil {
-		return nil, nil, nil, err
+) (*bls.PublicKey, *phase0.DepositData, *bls.Sign, []byte, error) {
+	if _, err := ThresholdForCluster(operators); err != nil {
+		return nil, nil, nil, nil, err
 	}
-	if len(results) < int(t) || len(results) > len(operators) {
-		return nil, nil, nil, fmt.Errorf("mistmatch results count")
+	committee, err := orderedCommittee(operators)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if len(results) != len(committee) {
+		return nil, nil, nil, nil, fmt.Errorf("mistmatch results count")
+	}
+	// every operator of the committee exactly once, before anything is interpolated
+	ordered, err := orderResults(committee, results)
+	if err != nil {
+		return nil, nil, nil, nil, err
 	}
 
 	// recover and validate validator pk
-	pk, err := RecoverValidatorPKFromResults(results)
+	pk, err := RecoverValidatorPKFromResults(ordered)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if !bytes.Equal(validatorPK, pk) {
-		return nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey")
+		return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey")
 	}
 
-	ids := make([]uint64, 0, len(results))
-	sharePubKeys := make([]*bls.PublicKey, 0, len(results))
-	sigsPartialDeposit := make([]*bls.Sign, 0, len(results))
-	sigsPartialOwnerNonce := make([]*bls.Sign, 0, len(results))
+	ids := make([]uint64, 0, len(ordered))
+	sharePubKeys := make([]*bls.PublicKey, 0, len(ordered))
+	sigsPartialDeposit := make([]*bls.Sign, 0, len(ordered))
+	sigsPartialOwnerNonce := make([]*bls.Sign, 0, len(ordered))
 
 	// validate individual result
-	for _, result := range results {
-		if err := ValidateResult(operators, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, result); err != nil {
-			return nil, nil, nil, err
+	for _, result := range ordered {
+		if err := ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result); err != nil {
+			return nil, nil, nil, nil, err
 		}
 		pub, deposit, ownerNonce, err := GetPartialSigsFromResult(result)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		ids = append(ids, result.OperatorID)
 		sharePubKeys = append(sharePubKeys, pub)
@@ -120,18 +172,18 @@ func ValidateResults(
 	// validate deposit data signature
 	validatorRecoveredPK, err := crypto.RecoverValidatorPublicKey(ids, sharePubKeys)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to recover validator public key from results")
+		return nil, nil, nil, nil, fmt.Errorf("failed to recover validator public key from results")
 	}
 	masterDepositSig, masterOwnerNonceSig, err := ReconstructMasterSignatures(ids, sigsPartialDeposit, sigsPartialOwnerNonce)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	network, err := core.NetworkFromForkVersion(fork)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if err := crypto.ValidateWithdrawalCredentials(withdrawalCredentials); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	depositData := &phase0.DepositData{
 		PublicKey:             phase0.BLSPubKey(validatorRecoveredPK.Serialize()),
@@ -141,17 +193,83 @@ func ValidateResults(
 	}
 	err = crypto.VerifyDepositData(network, depositData)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to verify master deposit signature: %v", err)
+		return nil, nil, nil, nil, fmt.Errorf("failed to verify master deposit signature: %v", err)
 	}
-	data := fmt.Sprintf("%s:%d", common.Address(ownerAddress).String(), nonce)
-	hash := eth_crypto.Keccak256([]byte(data))
+	hash := PartialNonceRoot(ownerAddress, nonce)
 	if !masterOwnerNonceSig.VerifyByte(validatorRecoveredPK, hash) {
-		return nil, nil, nil, fmt.Errorf("failed to verify master owner/nonce signature: %v", err)
+		return nil, nil, nil, nil, fmt.Errorf("failed to verify master owner/nonce signature")
 	}
-	return validatorRecoveredPK, depositData, masterOwnerNonceSig, nil
+
+	// assemble the registration's sharesData and verify it as a node does
+	sd := &crypto.SharePoPSharesData{Signature: masterOwnerNonceSig.Serialize()}
+	for _, result := range ordered {
+		sd.SharePubKeys = append(sd.SharePubKeys, result.SignedProof.Proof.SharePubKey)
+		sd.EncryptedShares = append(sd.EncryptedShares, result.SignedProof.Proof.EncryptedShare)
+		sd.Proofs = append(sd.Proofs, result.SharePoP[:])
+	}
+	sharesData, err := sd.Bytes()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if err := crypto.VerifySharePoPSharesData(sharesData, ids, sharePoPRegistration(chainID, contractAddress, ownerAddress, nonce, validatorPK)); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return validatorRecoveredPK, depositData, masterOwnerNonceSig, sharesData, nil
 }
 
-// ValidateResult returns nil if result is valid against init object
+// orderedCommittee returns a copy of the operators in ascending ID order, or an error if an ID
+// repeats or is zero.
+func orderedCommittee(operators []*Operator) ([]*Operator, error) {
+	committee := make([]*Operator, len(operators))
+	copy(committee, operators)
+	for _, op := range committee {
+		if op == nil {
+			return nil, fmt.Errorf("missing operator")
+		}
+	}
+	sort.SliceStable(committee, func(i, j int) bool { return committee[i].ID < committee[j].ID })
+	if !UniqueAndOrderedOperators(committee) {
+		return nil, fmt.Errorf("operators not unique, or an operator ID is zero")
+	}
+	return committee, nil
+}
+
+// orderResults returns the results in the order of committee. Every result must belong to an
+// operator of the committee, and every operator must have exactly one result.
+func orderResults(committee []*Operator, results []*Result) ([]*Result, error) {
+	position := make(map[uint64]int, len(committee))
+	for i, op := range committee {
+		position[op.ID] = i
+	}
+	ordered := make([]*Result, len(committee))
+	for _, result := range results {
+		if result == nil {
+			return nil, fmt.Errorf("missing result")
+		}
+		if result.SignedProof.Proof == nil {
+			return nil, fmt.Errorf("missing ceremony proof in the result from operator %d", result.OperatorID)
+		}
+		i, ok := position[result.OperatorID]
+		if !ok {
+			return nil, fmt.Errorf("result from operator %d is not in the committee", result.OperatorID)
+		}
+		if ordered[i] != nil {
+			return nil, fmt.Errorf("duplicate result for operator %d", result.OperatorID)
+		}
+		ordered[i] = result
+	}
+	for i, result := range ordered {
+		if result == nil {
+			return nil, fmt.Errorf("missing result from operator %d", committee[i].ID)
+		}
+	}
+	return ordered, nil
+}
+
+// ValidateResult returns nil if result is valid against init object: it comes from an operator of
+// operators for requestID, its partial signatures verify, its ceremony proof is signed by that
+// operator for validatorPK and ownerAddress, its encrypted share is 256 bytes, and its share proof of
+// possession verifies for the registration (chainID, contractAddress, ownerAddress, nonce).
 func ValidateResult(
 	operators []*Operator,
 	ownerAddress [20]byte,
@@ -161,8 +279,16 @@ func ValidateResult(
 	fork [4]byte,
 	nonce uint64,
 	amount phase0.Gwei,
+	chainID uint64,
+	contractAddress [20]byte,
 	result *Result,
 ) error {
+	if result == nil {
+		return fmt.Errorf("missing result")
+	}
+	if result.SignedProof.Proof == nil {
+		return fmt.Errorf("missing ceremony proof")
+	}
 	// verify operator
 	operator := GetOperator(operators, result.OperatorID)
 	if operator == nil {
@@ -192,6 +318,24 @@ func ValidateResult(
 		result.SignedProof,
 	); err != nil {
 		return fmt.Errorf("failed to validate ceremony proof: %v", err)
+	}
+	proof := result.SignedProof.Proof
+	if !bytes.Equal(proof.Owner[:], ownerAddress[:]) {
+		return fmt.Errorf("proof owner does not match the expected owner")
+	}
+
+	// verify share proof of possession
+	if len(proof.EncryptedShare) != crypto.EncryptedShareLength {
+		return fmt.Errorf("encrypted share length %d, want %d", len(proof.EncryptedShare), crypto.EncryptedShareLength)
+	}
+	if err := crypto.VerifySharePoP(
+		proof.SharePubKey,
+		sharePoPRegistration(chainID, contractAddress, ownerAddress, nonce, validatorPK),
+		result.OperatorID,
+		proof.EncryptedShare,
+		result.SharePoP[:],
+	); err != nil {
+		return fmt.Errorf("failed to verify share proof of possession: %w", err)
 	}
 
 	return nil
@@ -260,10 +404,11 @@ func VerifyPartialSignatures(
 	return nil
 }
 
-// PartialNonceRoot returns root for singing owner nonce
+// PartialNonceRoot returns root for singing owner nonce: keccak256 of the EIP-55 owner address, a
+// colon and the decimal owner nonce modulo 65536. Below 65536 the nonce is unchanged.
 func PartialNonceRoot(address common.Address, nonce uint64) []byte {
-	data := fmt.Sprintf("%s:%d", address.String(), nonce)
-	return eth_crypto.Keccak256([]byte(data))
+	root := crypto.RegistrationSignatureRoot(address, nonce)
+	return root[:]
 }
 
 func VerifyPartialNonceSignatures(
