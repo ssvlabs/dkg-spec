@@ -3,8 +3,10 @@ package spec
 import (
 	"bytes"
 	"crypto/rsa"
+	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/attestantio/go-eth2-client/spec/phase0"
 	"github.com/ethereum/go-ethereum/common"
@@ -111,7 +113,8 @@ func sharePoPRegistration(chainID uint64, contractAddress, owner [20]byte, nonce
 // deposit data, the registration signature (σ, over the owner and the nonce modulo 65536) and the
 // sharesData of the registration: σ ‖ share public keys ‖ encrypted shares ‖ share proofs, in
 // ascending operator ID order, which it has verified as a node does before accepting it. An error
-// caused by one operator's result names that operator's ID.
+// names an operator only when that operator's own signed result shows the fault: a ceremony proof
+// not signed by it, or a result that contradicts the request the other results match.
 func ValidateResults(
 	operators []*Operator,
 	withdrawalCredentials []byte,
@@ -125,8 +128,7 @@ func ValidateResults(
 	contractAddress [20]byte,
 	results []*Result,
 ) (*bls.PublicKey, *phase0.DepositData, *bls.Sign, []byte, error) {
-	threshold, err := ThresholdForCluster(operators)
-	if err != nil {
+	if _, err := ThresholdForCluster(operators); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	committee, err := orderedCommittee(operators)
@@ -148,10 +150,7 @@ func ValidateResults(
 		return nil, nil, nil, nil, err
 	}
 	if !bytes.Equal(validatorPK, pk) {
-		if id, ok := inconsistentShareOperator(ordered, validatorPK, threshold); ok {
-			return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey: reconstruction step, operator %d: share public key is inconsistent with the other operators' shares", id)
-		}
-		return nil, nil, nil, nil, fmt.Errorf("invalid recovered validator pubkey: reconstruction step: no single operator's share public key accounts for the difference")
+		return nil, nil, nil, nil, reconstructionError(committee, ordered)
 	}
 
 	ids := make([]uint64, 0, len(ordered))
@@ -160,9 +159,12 @@ func ValidateResults(
 	sigsPartialOwnerNonce := make([]*bls.Sign, 0, len(ordered))
 
 	// validate individual result
+	check := func(result *Result) error {
+		return ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result)
+	}
 	for _, result := range ordered {
-		if err := ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result); err != nil {
-			return nil, nil, nil, nil, fmt.Errorf("result from operator %d: %w", result.OperatorID, err)
+		if err := check(result); err != nil {
+			return nil, nil, nil, nil, resultCheckError(ordered, check)
 		}
 		pub, deposit, ownerNonce, err := GetPartialSigsFromResult(result)
 		if err != nil {
@@ -340,33 +342,57 @@ func ValidateResult(
 		proof.EncryptedShare,
 		result.SharePoP[:],
 	); err != nil {
-		return fmt.Errorf("failed to verify share proof of possession of operator %d: %w", result.OperatorID, err)
+		return fmt.Errorf("failed to verify %w of operator %d: %w", errSharePoP, result.OperatorID, err)
 	}
 
 	return nil
 }
 
-// inconsistentShareOperator is called only after the key recovered from all share public keys of
-// results differs from validatorPK. It recovers the key from the shares of every operator but one,
-// for each operator in turn, and returns that operator's ID if exactly one such recovery gives
-// validatorPK. Each recovery uses len(results)-1 shares, which must be at least the threshold.
-func inconsistentShareOperator(results []*Result, validatorPK []byte, threshold uint64) (uint64, bool) {
-	if uint64(len(results)) < threshold+1 {
-		return 0, false
-	}
-	var found uint64
-	matches := 0
-	for i := range results {
-		others := make([]*Result, 0, len(results)-1)
-		others = append(others, results[:i]...)
-		others = append(others, results[i+1:]...)
-		pk, err := RecoverValidatorPKFromResults(others)
-		if err == nil && bytes.Equal(pk, validatorPK) {
-			found = results[i].OperatorID
-			matches++
+// errSharePoP marks a ValidateResult error from the share proof of possession check, whose text
+// names the operator.
+var errSharePoP = errors.New("share proof of possession")
+
+// resultCheckError is the error for results of which at least one fails check. Every result is
+// checked. If all fail, the request the caller supplied may be what is wrong, so no operator is
+// named and the first cause is given. Otherwise each failing result contradicts a request that the
+// other results match, and each is named with its own cause.
+func resultCheckError(ordered []*Result, check func(*Result) error) error {
+	var failing []string
+	var first error
+	for _, result := range ordered {
+		if err := check(result); err != nil {
+			if first == nil {
+				first = err
+			}
+			failing = append(failing, fmt.Sprintf("result from operator %d contradicts the request the other results match: %v", result.OperatorID, err))
 		}
 	}
-	return found, matches == 1
+	if len(failing) < len(ordered) {
+		return errors.New(strings.Join(failing, "; "))
+	}
+	cause := first.Error()
+	if errors.Is(first, errSharePoP) {
+		cause = "failed to verify share proof of possession"
+	}
+	return fmt.Errorf("every result disagrees with the request, so no operator is named; first cause: %s", cause)
+}
+
+// reconstructionError is the error for a validator key recovered from the share public keys of
+// ordered that differs from the expected key. The share keys alone cannot show which operator is at
+// fault, so it names only the operators whose ceremony proof, which carries the share key, is not
+// signed by their own RSA key in the committee. It compares nothing with the caller's expected
+// values. committee and ordered are in the same operator order.
+func reconstructionError(committee []*Operator, ordered []*Result) error {
+	var unsigned []string
+	for i, result := range ordered {
+		if err := VerifyCeremonyProof(committee[i].PubKey, result.SignedProof); err != nil {
+			unsigned = append(unsigned, fmt.Sprintf("operator %d: ceremony proof is not signed by that operator", result.OperatorID))
+		}
+	}
+	if len(unsigned) == 0 {
+		return fmt.Errorf("invalid recovered validator pubkey: reconstruction step: every ceremony proof is signed by its operator, so no operator can be identified from the share keys")
+	}
+	return fmt.Errorf("invalid recovered validator pubkey: reconstruction step: %s", strings.Join(unsigned, "; "))
 }
 
 // RecoverValidatorPKFromResults returns validator PK recovered from results
