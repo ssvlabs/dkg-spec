@@ -112,9 +112,14 @@ func sharePoPRegistration(chainID uint64, contractAddress, owner [20]byte, nonce
 // ID, validator key, owner, nonce, chain ID and contract. It returns the validator public key, the
 // deposit data, the registration signature (σ, over the owner and the nonce modulo 65536) and the
 // sharesData of the registration: σ ‖ share public keys ‖ encrypted shares ‖ share proofs, in
-// ascending operator ID order, which it has verified as a node does before accepting it. An error
-// names an operator only when that operator's own signed result shows the fault: a ceremony proof
-// not signed by it, or a result that contradicts the request the other results match.
+// ascending operator ID order, which it has verified as a node does before accepting it.
+//
+// The caller is expected to have authenticated each result as coming from its operator, as the
+// initiator does with each operator's signed message. A per-result error identifies the result by
+// its operator ID and states what failed; it attributes the failure to that operator only under that
+// authentication. If every result fails a check, no operator is named, since the request itself may
+// be what is wrong. A validator key that the share public keys do not recover names only the
+// operators whose ceremony proof is not signed by their own RSA key.
 func ValidateResults(
 	operators []*Operator,
 	withdrawalCredentials []byte,
@@ -159,16 +164,21 @@ func ValidateResults(
 	sigsPartialOwnerNonce := make([]*bls.Sign, 0, len(ordered))
 
 	// validate individual result
-	check := func(result *Result) error {
-		return ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result)
+	// check validates a result and decodes its partial signatures; every failure of either goes
+	// through resultCheckError, which identifies the result
+	check := func(result *Result) (*bls.PublicKey, *bls.Sign, *bls.Sign, error) {
+		if err := ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result); err != nil {
+			return nil, nil, nil, err
+		}
+		return GetPartialSigsFromResult(result)
 	}
 	for _, result := range ordered {
-		if err := check(result); err != nil {
-			return nil, nil, nil, nil, resultCheckError(ordered, check)
-		}
-		pub, deposit, ownerNonce, err := GetPartialSigsFromResult(result)
+		pub, deposit, ownerNonce, err := check(result)
 		if err != nil {
-			return nil, nil, nil, nil, fmt.Errorf("result from operator %d: %w", result.OperatorID, err)
+			return nil, nil, nil, nil, resultCheckError(ordered, func(r *Result) error {
+				_, _, _, err := check(r)
+				return err
+			})
 		}
 		ids = append(ids, result.OperatorID)
 		sharePubKeys = append(sharePubKeys, pub)
@@ -254,11 +264,11 @@ func orderResults(committee []*Operator, results []*Result) ([]*Result, error) {
 			return nil, fmt.Errorf("missing result")
 		}
 		if result.SignedProof.Proof == nil {
-			return nil, fmt.Errorf("missing ceremony proof in the result from operator %d", result.OperatorID)
+			return nil, fmt.Errorf("the result for operator %d fails: missing ceremony proof", result.OperatorID)
 		}
 		i, ok := position[result.OperatorID]
 		if !ok {
-			return nil, fmt.Errorf("result from operator %d is not in the committee", result.OperatorID)
+			return nil, fmt.Errorf("the result for operator %d is not in the committee", result.OperatorID)
 		}
 		if ordered[i] != nil {
 			return nil, fmt.Errorf("duplicate result for operator %d", result.OperatorID)
@@ -267,7 +277,7 @@ func orderResults(committee []*Operator, results []*Result) ([]*Result, error) {
 	}
 	for i, result := range ordered {
 		if result == nil {
-			return nil, fmt.Errorf("missing result from operator %d", committee[i].ID)
+			return nil, fmt.Errorf("missing the result for operator %d", committee[i].ID)
 		}
 	}
 	return ordered, nil
@@ -354,8 +364,8 @@ var errSharePoP = errors.New("share proof of possession")
 
 // resultCheckError is the error for results of which at least one fails check. Every result is
 // checked. If all fail, the request the caller supplied may be what is wrong, so no operator is
-// named and the first cause is given. Otherwise each failing result contradicts a request that the
-// other results match, and each is named with its own cause.
+// named and the first cause is given. Otherwise each failing result is identified by its operator
+// ID, with its own cause.
 func resultCheckError(ordered []*Result, check func(*Result) error) error {
 	var failing []string
 	var first error
@@ -364,7 +374,7 @@ func resultCheckError(ordered []*Result, check func(*Result) error) error {
 			if first == nil {
 				first = err
 			}
-			failing = append(failing, fmt.Sprintf("result from operator %d contradicts the request the other results match: %v", result.OperatorID, err))
+			failing = append(failing, fmt.Sprintf("the result for operator %d fails: %v", result.OperatorID, err))
 		}
 	}
 	if len(failing) < len(ordered) {
@@ -403,7 +413,7 @@ func RecoverValidatorPKFromResults(results []*Result) ([]byte, error) {
 	for i, result := range results {
 		pk, err := BLSPKEncode(result.SignedProof.Proof.SharePubKey)
 		if err != nil {
-			return nil, fmt.Errorf("share public key of operator %d: %w", result.OperatorID, err)
+			return nil, fmt.Errorf("the result for operator %d fails: share public key: %w", result.OperatorID, err)
 		}
 		pks[i] = pk
 		ids[i] = result.OperatorID
