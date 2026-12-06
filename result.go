@@ -110,7 +110,8 @@ func sharePoPRegistration(chainID uint64, contractAddress, owner [20]byte, nonce
 // ID, validator key, owner, nonce, chain ID and contract. It returns the validator public key, the
 // deposit data, the registration signature (σ, over the owner and the nonce modulo 65536) and the
 // sharesData of the registration: σ ‖ share public keys ‖ encrypted shares ‖ share proofs, in
-// ascending operator ID order, which it has verified as a node does before accepting it.
+// ascending operator ID order, which it has verified as a node does before accepting it. An error
+// caused by one operator's result names that operator's ID.
 func ValidateResults(
 	operators []*Operator,
 	withdrawalCredentials []byte,
@@ -157,11 +158,11 @@ func ValidateResults(
 	// validate individual result
 	for _, result := range ordered {
 		if err := ValidateResult(committee, ownerAddress, requestID, withdrawalCredentials, validatorPK, fork, nonce, amount, chainID, contractAddress, result); err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, fmt.Errorf("result from operator %d: %w", result.OperatorID, err)
 		}
 		pub, deposit, ownerNonce, err := GetPartialSigsFromResult(result)
 		if err != nil {
-			return nil, nil, nil, nil, err
+			return nil, nil, nil, nil, fmt.Errorf("result from operator %d: %w", result.OperatorID, err)
 		}
 		ids = append(ids, result.OperatorID)
 		sharePubKeys = append(sharePubKeys, pub)
@@ -349,7 +350,7 @@ func RecoverValidatorPKFromResults(results []*Result) ([]byte, error) {
 	for i, result := range results {
 		pk, err := BLSPKEncode(result.SignedProof.Proof.SharePubKey)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("share public key of operator %d: %w", result.OperatorID, err)
 		}
 		pks[i] = pk
 		ids[i] = result.OperatorID

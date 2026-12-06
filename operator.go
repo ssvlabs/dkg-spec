@@ -96,7 +96,7 @@ func (op *Operator) Reshare(
 		client,
 		signedReshare.Messages[0].Reshare.Owner,
 		MsgHash,
-		bytes.Clone(signedReshare.Signature),
+		signedReshare.Signature,
 	); err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (op *Operator) Resign(
 		client,
 		signedResign.Messages[0].Resign.Owner,
 		MsgHash,
-		bytes.Clone(signedResign.Signature),
+		signedResign.Signature,
 	); err != nil {
 		return nil, err
 	}
