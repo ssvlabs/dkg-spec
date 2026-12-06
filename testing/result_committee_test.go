@@ -231,7 +231,7 @@ func resultsCommitteeCases(rng *mrand.Rand) []resultsCommitteeCase {
 		{"id_outside_committee_n_slots", func(t *testing.T, c *resultCommittee, in *resultsInput, rs []*spec.Result) []*spec.Result {
 			rs[len(rs)-1].OperatorID = 99
 			return rs
-		}, "result from operator 99 is not in the committee"},
+		}, "the result for operator 99 is not in the committee"},
 		{"nil_result", func(t *testing.T, c *resultCommittee, in *resultsInput, rs []*spec.Result) []*spec.Result {
 			rs[rng.Intn(len(rs))] = nil
 			return rs

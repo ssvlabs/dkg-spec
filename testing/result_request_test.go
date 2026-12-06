@@ -69,7 +69,8 @@ func TestValidateResultsRequestMismatchNamesNoOperator(t *testing.T) {
 	}
 }
 
-// A single result that contradicts the request the other results match is named, with its cause.
+// A single result that fails while the other results pass is identified by its operator, with its
+// cause.
 func TestValidateResultsSingleResultNamed(t *testing.T) {
 	rng := mrand.New(mrand.NewSource(sharePoPSeed))
 	for _, n := range committeeSizes {
@@ -91,7 +92,7 @@ func TestValidateResultsSingleResultNamed(t *testing.T) {
 					for _, i := range []int{0, n - 1, rng.Intn(n)} {
 						rs := cloneResults(fixtureResults(n))
 						tc.alter(rs, i)
-						requireRequestRejected(t, in, rs, rs[i].OperatorID, "contradicts the request the other results match")
+						requireRequestRejected(t, in, rs, rs[i].OperatorID, fmt.Sprintf("the result for operator %d fails: ", rs[i].OperatorID))
 						requireRequestRejected(t, in, rs, rs[i].OperatorID, tc.cause)
 					}
 					_, err = in.validate(fixtureResults(n))
