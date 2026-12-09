@@ -440,11 +440,14 @@ func VerifySharePoPSharesData(sharesData []byte, operatorIDs []uint64, reg Share
 // threshold-1 shares form a base; together with (0, validator key) they fix a polynomial of degree at
 // most threshold-1. The base alone must not reconstruct the validator key, or the degree is lower.
 // The base plus each remaining share must reconstruct it, which puts every share on the polynomial.
+//
+// A failure names no operator. A wrong key in the base makes a correct key after it fail, and so does
+// a wrong operator ID, so the key at which the check stops need not be the wrong one.
 func verifySharePublicKeys(validatorPK *bls.PublicKey, operatorIDs []uint64, sharePKs []bls.PublicKey, threshold int) error {
 	ids := make([]bls.ID, len(operatorIDs))
 	for i, id := range operatorIDs {
 		if err := ids[i].SetDecString(strconv.FormatUint(id, 10)); err != nil {
-			return operatorStepError(SharePoPStepReconstruction, id, errors.New("invalid operator ID"))
+			return stepError(SharePoPStepReconstruction, errors.New("invalid operator ID"))
 		}
 	}
 	base := threshold - 1
@@ -466,10 +469,10 @@ func verifySharePublicKeys(validatorPK *bls.PublicKey, operatorIDs []uint64, sha
 		subPKs[base] = sharePKs[j]
 		recovered := bls.PublicKey{}
 		if err := recovered.Recover(subPKs, subIDs); err != nil {
-			return operatorStepError(SharePoPStepReconstruction, operatorIDs[j], errors.New("could not interpolate the share public keys"))
+			return stepError(SharePoPStepReconstruction, errors.New("could not interpolate the share public keys"))
 		}
 		if !recovered.IsEqual(validatorPK) {
-			return operatorStepError(SharePoPStepReconstruction, operatorIDs[j], errors.New("share public key does not reconstruct the validator public key"))
+			return stepError(SharePoPStepReconstruction, errors.New("the share public keys do not reconstruct the validator public key"))
 		}
 	}
 	return nil
