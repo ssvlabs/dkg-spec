@@ -1,6 +1,7 @@
 package testing
 
 import (
+	"bytes"
 	"math/rand"
 	"testing"
 
@@ -15,7 +16,10 @@ import (
 // explicit check runs. With it off, only the explicit check is left, and it must still reject them.
 //
 // The decoder setting is process-wide: this test must never call t.Parallel, and no test in this
-// package runs in parallel with it. The default is restored even when an assertion fails.
+// package runs in parallel with it. The default is restored even when an assertion fails, and the
+// test checks the restoration itself: after its cleanup, and before anything can initialize the
+// library again, which would turn the check back on by itself, the decoder must reject the
+// non-subgroup points as it did at the start.
 //
 // The canonical-form check has no comparable switch in herumi: its only serialization setting
 // replaces the whole encoding format, so that check stays covered only by the vectors that the
@@ -28,6 +32,25 @@ func TestSharePoPSubgroupCheckWithoutDecoderOrder(t *testing.T) {
 	valid := c.payload(t)
 	validBytes := valid.bytes()
 	require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg), "control with default decoder")
+
+	// decoderRejects asks herumi's own decoder only and calls nothing that initializes the library.
+	// It reports each group by name, so a missing G1 restore and a missing G2 restore differ.
+	g1Point := mustHex(t, vs.Encodings["non_subgroup_g1"].Encoding)
+	g2Point := mustHex(t, vs.Encodings["non_subgroup_g2"].Encoding)
+	decoderRejects := func(when string) {
+		var pk bls.PublicKey
+		if pk.Deserialize(bytes.Clone(g1Point)) == nil {
+			t.Errorf("the G1 decoder accepts a non-subgroup point %s", when)
+		}
+		var sig bls.Sign
+		if sig.Deserialize(bytes.Clone(g2Point)) == nil {
+			t.Errorf("the G2 decoder accepts a non-subgroup point %s", when)
+		}
+	}
+	decoderRejects("before the test turns its subgroup check off")
+	// Cleanups run last in, first out: registered first, this one runs after the restoring cleanup
+	// below.
+	t.Cleanup(func() { decoderRejects("after the test restored its subgroup check") })
 
 	bls.VerifyPublicKeyOrder(false)
 	bls.VerifySignatureOrder(false)

@@ -288,7 +288,7 @@ func TestSharePoPEncodings(t *testing.T) {
 					for k := range c.ids {
 						alt := valid.clone()
 						alt.pks[k] = enc
-						requireSharePoPStepAny(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), spec_crypto.SharePoPStepReconstruction)
+						requireReconstructionStepOnly(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), "")
 						require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg), "control after")
 					}
 					return
@@ -330,14 +330,6 @@ func TestSharePoPEncodings(t *testing.T) {
 			}
 		})
 	}
-}
-
-// requireSharePoPStepAny checks the step and ignores the operator.
-func requireSharePoPStepAny(t *testing.T, err error, step spec_crypto.SharePoPStep) {
-	t.Helper()
-	var pe *spec_crypto.SharePoPError
-	require.ErrorAs(t, err, &pe)
-	require.Equal(t, step, pe.Step, "wrong step in %q", err)
 }
 
 func TestSharePoPSharesDataLayout(t *testing.T) {
@@ -552,7 +544,7 @@ func TestSharePoPCommittee(t *testing.T) {
 						continue
 					}
 					// Keys evaluated at other IDs no longer lie on one polynomial.
-					requireSharePoPStepAny(t, spec_crypto.VerifySharePoPSharesData(validBytes, ids, c.reg), spec_crypto.SharePoPStepReconstruction)
+					requireReconstructionStepOnly(t, spec_crypto.VerifySharePoPSharesData(validBytes, ids, c.reg), "")
 					require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg), "control after")
 				}
 				// The same committee with its own order still verifies.
@@ -645,7 +637,7 @@ func TestSharePoPCommittee(t *testing.T) {
 				for j := c.threshold - 1; j < c.n; j++ {
 					alt := valid.clone()
 					alt.resignShare(c, j, randomSecret(t, prng))
-					reject(t, alt, spec_crypto.SharePoPStepReconstruction, operator(c.ids[j]))
+					requireRejectedStepOnly(t, c, validBytes, alt.bytes(), c.ids, "")
 				}
 			})
 			t.Run("share_key_off_polynomial_in_base", func(t *testing.T) {
@@ -653,7 +645,7 @@ func TestSharePoPCommittee(t *testing.T) {
 				for j := 0; j < c.threshold-1; j++ {
 					alt := valid.clone()
 					alt.resignShare(c, j, randomSecret(t, prng))
-					requireSharePoPStepAny(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), spec_crypto.SharePoPStepReconstruction)
+					requireReconstructionStepOnly(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), "")
 					require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg))
 				}
 			})
@@ -671,7 +663,7 @@ func TestSharePoPCommittee(t *testing.T) {
 					require.NoError(t, sk.Set(coeffs, blsID(t, id)))
 					alt.resignShare(c, k, sk)
 				}
-				requireSharePoPStepAny(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), spec_crypto.SharePoPStepReconstruction)
+				requireReconstructionStepOnly(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), "")
 				require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg))
 			})
 			t.Run("registration_chain_id", func(t *testing.T) {
@@ -754,7 +746,7 @@ func TestSharePoPCommittee(t *testing.T) {
 				alt = valid.clone()
 				offPoly(alt, last)
 				alt.encs[0][0] ^= 1
-				reject(alt.bytes(), spec_crypto.SharePoPStepReconstruction, operator(c.ids[last]))
+				requireRejectedStepOnly(t, c, validBytes, alt.bytes(), c.ids, "")
 
 				// Proofs in order: the first failing operator is named.
 				alt = valid.clone()
@@ -778,7 +770,7 @@ func TestSharePoPCommittee(t *testing.T) {
 						require.NoError(t, sk.Set(low, blsID(t, id)))
 						alt.resignShare(c, k, sk)
 					}
-					requireSharePoPStepAny(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), spec_crypto.SharePoPStepReconstruction)
+					requireReconstructionStepOnly(t, spec_crypto.VerifySharePoPSharesData(alt.bytes(), c.ids, c.reg), "")
 					require.NoError(t, spec_crypto.VerifySharePoPSharesData(validBytes, c.ids, c.reg))
 				})
 			}

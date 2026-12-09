@@ -445,6 +445,8 @@ func seededResultCommittee(t *testing.T, rng *mrand.Rand, n, degree int) *result
 // it and a node rejects the registration. ValidateResults rejects it at the reconstruction step.
 func TestValidateResultsSeededCommittee(t *testing.T) {
 	rng := mrand.New(mrand.NewSource(sharePoPSeed))
+	// The higher degrees draw from a stream of their own, so the cases above keep their committees.
+	higher := mrand.New(mrand.NewSource(sharePoPSeed))
 	for _, n := range committeeSizes {
 		t.Run(fmt.Sprintf("n%d", n), func(t *testing.T) {
 			t.Run("valid", func(t *testing.T) {
@@ -466,6 +468,17 @@ func TestValidateResultsSeededCommittee(t *testing.T) {
 				got, err := in.validate(results)
 				require.Nil(t, got)
 				requireSharePoPStep(t, err, spec_crypto.SharePoPStepReconstruction, noOperator())
+			})
+			// Shares on a polynomial of higher degree with the same value at 0 are each valid on
+			// their own and all n of them interpolate to the validator key, but threshold of them do
+			// not determine it. Every operator is equally involved, so none is named.
+			t.Run("polynomial_degree_threshold", func(t *testing.T) {
+				c := seededResultCommittee(t, higher, n, thresholdFor(n))
+				requireResultsRejectedStepOnly(t, c, causeNoReconstruction)
+			})
+			t.Run("polynomial_degree_n_minus_1", func(t *testing.T) {
+				c := seededResultCommittee(t, higher, n, n-1)
+				requireResultsRejectedStepOnly(t, c, causeNoReconstruction)
 			})
 		})
 	}
