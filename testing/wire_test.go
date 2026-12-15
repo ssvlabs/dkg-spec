@@ -105,16 +105,16 @@ var legacyOwnerFixtures = map[string]struct {
 // ownerHashGoldens are the printed hash and EIP-191 digest of the examples on Hoodi, computed
 // with the independent encoder. README.md quotes them.
 var ownerHashGoldens = map[string]struct{ printed, digest string }{
-	"resign_single":  {"f914eafbec3590dc71bf95eaa4f8030224b804d280dd05c532501ec1685b072b", "358a04ebbadc4667543317075f241a5ba1daeceaecf3b622fcc847d2cc2bc757"},
-	"resign_bulk":    {"d3d61c0c665c31a52998cff71cbc66802d391938745ba19fde4b34e4b7553a42", "20c97ea196532ea7e75965b6bfd9d2212c001cea379a2a439eb323b2e92e583b"},
-	"reshare_single": {"ad8d56a1f2e715363e5956cb66e27a5336352c81530a58b2077e2d0ff78efa35", "78700416eb44a60196850d3801b96ae38395ce6faba5ef62ea49a21823b1f62d"},
-	"reshare_bulk":   {"11e0fb6e489006000563794b6dfa1e871d65e63362d2aae854560b6dda7b8b60", "2f8c70dfff129f770915c43d40f8c3fcce453b8875b14240c9cb0a1dc771bef4"},
+	"resign_single":  {"31de07a919e1a4dfed4891ebcf570e73e991df7cdeb8c235d669b3ded8aef139", "8ff346e5f43e71c31b5396c138b2213d084775876cf1144a848c0d02a101bafd"},
+	"resign_bulk":    {"a8f8eb915ce12815c3acf527613b221a89617cfa3115ace8cb63eeabbe59f07b", "a66f86bce669927337dc52d96a261c88a5c80a8d56c2a5de07cf277b52e013fd"},
+	"reshare_single": {"d6ab4b69df2eff479d6d36a23647669a81b22cdf8cb3d226d8d187f67027c0c4", "8dd36ef650b9dd7c16de72b0cf4d55b86bd0f43a87d2dad88666bde6520a5d8d"},
+	"reshare_bulk":   {"7dba76d722a67cc2ab8a76d82b6bc06119130ee386d965a4b3f32bb7e8b66c0d", "60a2f1c682acdde9e3ef0277ce27eb9e154df145d4f9b5f9ff559c6c043211c6"},
 }
 
 // resignExampleHex is the SSZ of the Resign container of the resign_single example on Hoodi.
 const resignExampleHex = "98c17341aa2f38da6895429bf1cd5b15bcdc9d621fb66632de81062b33b18d4f38941218d01d50580bde0329c7b30f0e" +
 	"10000910" + "78000000" + "9732188a963470668c5c2da5f889f44394a2ad95" + "0100000000000000" + "0040597307000000" +
-	"b08b080000000000" + "58410bef803ecd7e63b23664c586a6db72daf59c" +
+	"b08b080000000000" + "80b1d93d1b27d0c2f6bf11f8a29337537de575d2" +
 	"0100000000000000000000009732188a963470668c5c2da5f889f44394a2ad95"
 
 const exampleOwnerHex = "0x9732188A963470668C5c2DA5F889F44394a2Ad95"
@@ -125,7 +125,7 @@ var (
 		ChainID:         1,
 		ContractAddress: [20]byte(mustDecodeHex("dd9bc35ae942ef0cfa76930954a156b3ff30a4e1")),
 	}
-	wireHoodiStageContract = [20]byte(mustDecodeHex("c07b3e9671f884fda67e1e7d43d952e0e1369fd8"))
+	wireHoodiStageContract = [20]byte(mustDecodeHex("a1563c18f5d95e82c5ba0512416722ea8243ae27"))
 )
 
 // ---- conversions to the generated types ----

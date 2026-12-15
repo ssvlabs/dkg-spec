@@ -39,8 +39,8 @@ const (
 
 	// Deployments used for the committee cases: Hoodi and its staging contract share one chain.
 	hoodiChainID       = uint64(560048)
-	hoodiContract      = "0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"
-	hoodiStageContract = "0xc07B3E9671f884FDa67E1e7D43d952E0e1369fd8"
+	hoodiContract      = "0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"
+	hoodiStageContract = "0xA1563c18f5d95E82c5BA0512416722EA8243Ae27"
 	blsFieldModulusHex = "1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab"
 )
 

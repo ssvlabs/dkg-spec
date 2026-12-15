@@ -34,7 +34,7 @@ func newInitTestCommittee(t *testing.T) *initTestCommittee {
 	c := &initTestCommittee{ids: []uint64{1, 2, 3, 4}}
 	c.reg = SharePoPRegistration{
 		ChainID:         560048,
-		Contract:        common.HexToAddress("0x58410Bef803ECd7E63B23664C586A6DB72DAf59c"),
+		Contract:        common.HexToAddress("0x80b1D93D1b27d0C2f6Bf11F8A29337537De575d2"),
 		Owner:           common.HexToAddress("0xe25583099ba105d9ec0a67f5ae86d90e50036425"),
 		Nonce:           65537,
 		ValidatorPubKey: coeffs[0].GetPublicKey().Serialize(),

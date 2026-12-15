@@ -411,7 +411,7 @@ var (
 	wireHoodiFork   = [4]byte{0x10, 0x00, 0x09, 0x10}
 	wireHoodiDomain = wireDomain{
 		ChainID:         560048,
-		ContractAddress: [20]byte(mustDecodeHex("58410bef803ecd7e63b23664c586a6db72daf59c")),
+		ContractAddress: [20]byte(mustDecodeHex("80b1d93d1b27d0c2f6bf11f8a29337537de575d2")),
 	}
 )
 
