@@ -24,6 +24,8 @@ func TestBuildResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 		)
 		require.NoError(t, err)
 		require.NoError(t, spec.ValidateResult(
@@ -35,6 +37,8 @@ func TestBuildResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			result,
 		))
 		decryptedShare, err := spec_crypto.Decrypt(fixtures.OperatorSK(fixtures.TestOperator1SK), result.SignedProof.Proof.EncryptedShare)
@@ -55,6 +59,8 @@ func TestVerifyCeremonyProofSignaturePath(t *testing.T) {
 		fixtures.TestFork,
 		fixtures.TestNonce,
 		fixtures.TestAmount,
+		fixtures.TestChainID,
+		fixtures.TestContractAddress,
 	)
 	require.NoError(t, err)
 
@@ -74,8 +80,8 @@ func TestVerifyCeremonyProofSignaturePath(t *testing.T) {
 }
 
 func TestValidateResults(t *testing.T) {
-	t.Run("valid 3 out of 4 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 3 out of 4 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(4),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator4Operators).GetPublicKey().Serialize(),
@@ -84,13 +90,15 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results4Operators()[:3],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
 
 	t.Run("valid 4 out of 4 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(4),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator4Operators).GetPublicKey().Serialize(),
@@ -99,13 +107,15 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results4Operators(),
 		)
 		require.NoError(t, err)
 	})
 
-	t.Run("valid 5 out of 7 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 5 out of 7 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(7),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator7Operators).GetPublicKey().Serialize(),
@@ -114,12 +124,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results7Operators()[:5],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 6 out of 7 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 6 out of 7 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(7),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator7Operators).GetPublicKey().Serialize(),
@@ -128,12 +140,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results7Operators()[:6],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
 	t.Run("valid 7 out of 7 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(7),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator7Operators).GetPublicKey().Serialize(),
@@ -142,13 +156,15 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results7Operators(),
 		)
 		require.NoError(t, err)
 	})
 
-	t.Run("valid 7 out of 10 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 7 out of 10 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(10),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator10Operators).GetPublicKey().Serialize(),
@@ -157,12 +173,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results10Operators()[:7],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 8 out of 10 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 8 out of 10 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(10),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator10Operators).GetPublicKey().Serialize(),
@@ -171,12 +189,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results10Operators()[:8],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 9 out of 10 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 9 out of 10 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(10),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator10Operators).GetPublicKey().Serialize(),
@@ -185,12 +205,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results10Operators()[:9],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
 	t.Run("valid 10 out of 10 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(10),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator10Operators).GetPublicKey().Serialize(),
@@ -199,13 +221,15 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results10Operators(),
 		)
 		require.NoError(t, err)
 	})
 
-	t.Run("valid 9 out of 13 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 9 out of 13 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(13),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator13Operators).GetPublicKey().Serialize(),
@@ -214,12 +238,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results13Operators()[:9],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 10 out of 13 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 10 out of 13 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(13),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator13Operators).GetPublicKey().Serialize(),
@@ -228,12 +254,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results13Operators()[:10],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 11 out of 13 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 11 out of 13 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(13),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator13Operators).GetPublicKey().Serialize(),
@@ -242,12 +270,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results13Operators()[:11],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
-	t.Run("valid 12 out of 13 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+	t.Run("rejects 12 out of 13 operators", func(t *testing.T) {
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(13),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator13Operators).GetPublicKey().Serialize(),
@@ -256,12 +286,14 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results13Operators()[:12],
 		)
-		require.NoError(t, err)
+		require.EqualError(t, err, "mistmatch results count")
 	})
 	t.Run("valid 13 out of 13 operators", func(t *testing.T) {
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(13),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator13Operators).GetPublicKey().Serialize(),
@@ -270,6 +302,8 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			fixtures.Results13Operators(),
 		)
 		require.NoError(t, err)
@@ -289,7 +323,7 @@ func TestValidateResults(t *testing.T) {
 				},
 			},
 		})
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(4),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator4Operators).GetPublicKey().Serialize(),
@@ -298,14 +332,16 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			res,
 		)
-		require.EqualError(t, err, "invalid recovered validator pubkey")
+		require.EqualError(t, err, "invalid recovered validator pubkey: reconstruction step: operator 4: ceremony proof is not signed by that operator")
 	})
 
 	t.Run("too many results", func(t *testing.T) {
 		res := fixtures.Results7Operators()
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(4),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator4Operators).GetPublicKey().Serialize(),
@@ -314,6 +350,8 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			res,
 		)
 		require.EqualError(t, err, "mistmatch results count")
@@ -321,7 +359,7 @@ func TestValidateResults(t *testing.T) {
 
 	t.Run("too few results", func(t *testing.T) {
 		res := fixtures.Results4Operators()
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(7),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator7Operators).GetPublicKey().Serialize(),
@@ -330,6 +368,8 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			res,
 		)
 		require.EqualError(t, err, "mistmatch results count")
@@ -344,7 +384,7 @@ func TestValidateResults(t *testing.T) {
 			OwnerNoncePartialSignature: fixtures.DecodeHexNoError(fixtures.TestOperator1NonceSignature7Operators),
 			SignedProof:                fixtures.TestOperator1Proof4Operators,
 		})
-		_, _, _, err := spec.ValidateResults(
+		_, _, _, _, err := spec.ValidateResults(
 			fixtures.GenerateOperators(4),
 			fixtures.TestWithdrawalCred,
 			fixtures.ShareSK(fixtures.TestValidator4Operators).GetPublicKey().Serialize(),
@@ -353,9 +393,11 @@ func TestValidateResults(t *testing.T) {
 			fixtures.TestNonce,
 			fixtures.TestAmount,
 			fixtures.TestRequestID,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			res,
 		)
-		require.EqualError(t, err, "failed to recover validator public key from results")
+		require.EqualError(t, err, "duplicate result for operator 1")
 	})
 }
 
@@ -408,11 +450,13 @@ func TestBuildAndValidateResults_0x02(t *testing.T) {
 					fixtures.TestFork,
 					fixtures.TestNonce,
 					fixtures.TestAmount,
+					fixtures.TestChainID,
+					fixtures.TestContractAddress,
 				)
 				require.NoError(t, err)
 			}
 
-			_, _, _, err := spec.ValidateResults(
+			_, _, _, _, err := spec.ValidateResults(
 				ops,
 				fixtures.TestWithdrawalCred0x02,
 				valPK,
@@ -421,6 +465,8 @@ func TestBuildAndValidateResults_0x02(t *testing.T) {
 				fixtures.TestNonce,
 				fixtures.TestAmount,
 				fixtures.TestRequestID,
+				fixtures.TestChainID,
+				fixtures.TestContractAddress,
 				results,
 			)
 			require.NoError(t, err)
@@ -439,12 +485,15 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
 				DepositPartialSignature:    fixtures.DecodeHexNoError(fixtures.TestOperator1DepositSignature4Operators),
 				OwnerNoncePartialSignature: fixtures.DecodeHexNoError(fixtures.TestOperator1NonceSignature4Operators),
 				SignedProof:                fixtures.TestOperator1Proof4Operators,
+				SharePoP:                   fixtures.Results4Operators()[0].SharePoP,
 			},
 		))
 	})
@@ -459,12 +508,15 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
 				DepositPartialSignature:    fixtures.DecodeHexNoError(fixtures.TestOperator1DepositSignature7Operators),
 				OwnerNoncePartialSignature: fixtures.DecodeHexNoError(fixtures.TestOperator1NonceSignature7Operators),
 				SignedProof:                fixtures.TestOperator1Proof7Operators,
+				SharePoP:                   fixtures.Results7Operators()[0].SharePoP,
 			},
 		))
 	})
@@ -479,12 +531,15 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
 				DepositPartialSignature:    fixtures.DecodeHexNoError(fixtures.TestOperator1DepositSignature10Operators),
 				OwnerNoncePartialSignature: fixtures.DecodeHexNoError(fixtures.TestOperator1NonceSignature10Operators),
 				SignedProof:                fixtures.TestOperator1Proof10Operators,
+				SharePoP:                   fixtures.Results10Operators()[0].SharePoP,
 			},
 		))
 	})
@@ -499,12 +554,15 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
 				DepositPartialSignature:    fixtures.DecodeHexNoError(fixtures.TestOperator1DepositSignature13Operators),
 				OwnerNoncePartialSignature: fixtures.DecodeHexNoError(fixtures.TestOperator1NonceSignature13Operators),
 				SignedProof:                fixtures.TestOperator1Proof13Operators,
+				SharePoP:                   fixtures.Results13Operators()[0].SharePoP,
 			},
 		))
 	})
@@ -519,6 +577,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 5,
 				RequestID:                  fixtures.TestRequestID,
@@ -539,6 +599,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  [24]byte{},
@@ -559,6 +621,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
@@ -579,6 +643,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
@@ -599,6 +665,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
@@ -625,6 +693,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,
@@ -652,6 +722,8 @@ func TestValidateResult(t *testing.T) {
 			fixtures.TestFork,
 			fixtures.TestNonce,
 			fixtures.TestAmount,
+			fixtures.TestChainID,
+			fixtures.TestContractAddress,
 			&spec.Result{
 				OperatorID:                 1,
 				RequestID:                  fixtures.TestRequestID,

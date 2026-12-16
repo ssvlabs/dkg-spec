@@ -12,6 +12,10 @@ import (
 type Client struct {
 	CallContractF func(call ethereum.CallMsg) ([]byte, error)
 	CodeAtMap     map[common.Address]bool
+	// ChainIDValue is the chain ID the client reports. Zero reports chain 1, as before.
+	ChainIDValue uint64
+	// ChainIDErr, when set, is returned by ChainID instead of a chain ID.
+	ChainIDErr error
 }
 
 func (c *Client) BlockNumber(ctx context.Context) (uint64, error) {
@@ -19,8 +23,13 @@ func (c *Client) BlockNumber(ctx context.Context) (uint64, error) {
 }
 
 func (c *Client) ChainID(ctx context.Context) (*big.Int, error) {
-	big := big.NewInt(1)
-	return big, nil
+	if c.ChainIDErr != nil {
+		return nil, c.ChainIDErr
+	}
+	if c.ChainIDValue != 0 {
+		return new(big.Int).SetUint64(c.ChainIDValue), nil
+	}
+	return big.NewInt(1), nil
 }
 
 func (c *Client) CodeAt(ctx context.Context, contract common.Address, blockNumber *big.Int) ([]byte, error) {

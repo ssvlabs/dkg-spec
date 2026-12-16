@@ -25,6 +25,10 @@ type Init struct {
 	Nonce uint64
 	// Amount in Gwei (https://eips.ethereum.org/EIPS/eip-7251)
 	Amount uint64
+	// ChainID of the network the validator is registered on
+	ChainID uint64
+	// ContractAddress of the SSV network contract the validator is registered with
+	ContractAddress [20]byte `ssz-size:"20"`
 }
 
 type Reshare struct {
@@ -48,6 +52,10 @@ type Reshare struct {
 	Nonce uint64
 	// Amount in Gwei (https://eips.ethereum.org/EIPS/eip-7251)
 	Amount uint64
+	// ChainID of the network the validator is registered on
+	ChainID uint64
+	// ContractAddress of the SSV network contract the validator is registered with
+	ContractAddress [20]byte `ssz-size:"20"`
 }
 
 type ReshareMessage struct {
@@ -74,6 +82,10 @@ type Resign struct {
 	Nonce uint64
 	// Amount in Gwei (https://eips.ethereum.org/EIPS/eip-7251)
 	Amount uint64
+	// ChainID of the network the validator is registered on
+	ChainID uint64
+	// ContractAddress of the SSV network contract the validator is registered with
+	ContractAddress [20]byte `ssz-size:"20"`
 }
 
 type ResignMessage struct {
@@ -100,6 +112,8 @@ type Result struct {
 	OwnerNoncePartialSignature []byte `ssz-size:"96"`
 	// Signed proof for the ceremony
 	SignedProof SignedProof
+	// SharePoP is the operator's BLS proof of possession of its key share
+	SharePoP [96]byte `ssz-size:"96"`
 }
 
 // Proof for a DKG ceremony

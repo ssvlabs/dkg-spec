@@ -12,6 +12,9 @@ func ValidateCeremonyProof(
 	operator *Operator,
 	signedProof SignedProof,
 ) error {
+	if signedProof.Proof == nil {
+		return fmt.Errorf("missing ceremony proof")
+	}
 	// verify owner address is not zero address
 	if bytes.Equal(signedProof.Proof.Owner[:], make([]byte, 20)) {
 		return fmt.Errorf("invalid owner address")
@@ -28,6 +31,9 @@ func ValidateCeremonyProof(
 
 // VerifyCeremonyProof returns error if ceremony signed proof is invalid
 func VerifyCeremonyProof(pkBytes []byte, proof SignedProof) error {
+	if proof.Proof == nil {
+		return fmt.Errorf("missing ceremony proof")
+	}
 	hash, err := proof.Proof.HashTreeRoot()
 	if err != nil {
 		return err

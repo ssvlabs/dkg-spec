@@ -12,7 +12,7 @@ func RunDKG(init *Init) ([]*Result, error) {
 	/*
 		DKG ceremony ...
 	*/
-	_, _, _, err := ValidateResults(
+	_, _, _, _, err := ValidateResults(
 		init.Operators,
 		init.WithdrawalCredentials,
 		results[0].SignedProof.Proof.ValidatorPubKey,
@@ -21,6 +21,8 @@ func RunDKG(init *Init) ([]*Result, error) {
 		init.Nonce,
 		phase0.Gwei(init.Amount),
 		id,
+		init.ChainID,
+		init.ContractAddress,
 		results)
 	return results, err
 }
@@ -33,7 +35,7 @@ func RunReshare(signedReshare *SignedReshare) ([][]*Result, error) {
 		reshare ceremonies ...
 	*/
 	for i, reshareMsg := range signedReshare.Messages {
-		_, _, _, err := ValidateResults(
+		_, _, _, _, err := ValidateResults(
 			reshareMsg.Reshare.NewOperators,
 			reshareMsg.Reshare.WithdrawalCredentials,
 			reshareMsg.Reshare.ValidatorPubKey,
@@ -42,6 +44,8 @@ func RunReshare(signedReshare *SignedReshare) ([][]*Result, error) {
 			reshareMsg.Reshare.Nonce,
 			phase0.Gwei(reshareMsg.Reshare.Amount),
 			id,
+			reshareMsg.Reshare.ChainID,
+			reshareMsg.Reshare.ContractAddress,
 			results[i])
 		if err != nil {
 			return nil, err
@@ -59,7 +63,7 @@ func RunResign(signedResign *SignedResign) ([][]*Result, error) {
 	*/
 
 	for i, resignMsg := range signedResign.Messages {
-		_, _, _, err := ValidateResults(
+		_, _, _, _, err := ValidateResults(
 			resignMsg.Operators,
 			resignMsg.Resign.WithdrawalCredentials,
 			resignMsg.Resign.ValidatorPubKey,
@@ -68,6 +72,8 @@ func RunResign(signedResign *SignedResign) ([][]*Result, error) {
 			resignMsg.Resign.Nonce,
 			phase0.Gwei(resignMsg.Resign.Amount),
 			id,
+			resignMsg.Resign.ChainID,
+			resignMsg.Resign.ContractAddress,
 			results[i])
 		if err != nil {
 			return nil, err
